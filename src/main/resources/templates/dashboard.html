@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <title>Health Monitor</title>
+    <style>
+        body { font-family: monospace; background: #f5f5f5; color: #222; padding: 20px; }
+        h1 { font-size: 1.2rem; margin-bottom: 20px; }
+        h2 { font-size: 0.95rem; margin: 24px 0 8px; border-bottom: 1px solid #ccc; padding-bottom: 4px; }
+        .add-form { display: flex; gap: 8px; margin-bottom: 12px; }
+        .add-form input { padding: 6px 10px; border: 1px solid #aaa; font-family: monospace; font-size: 0.9rem; width: 360px; }
+        .add-form button { padding: 6px 14px; cursor: pointer; font-family: monospace; }
+        table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+        th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
+        th { background: #e0e0e0; }
+        .online  { color: green; font-weight: bold; }
+        .offline { color: red;   font-weight: bold; }
+        .stats { font-size: 0.85rem; margin-bottom: 16px; }
+        .stats span { margin-right: 20px; }
+        button.del { background: none; border: none; cursor: pointer; color: red; font-family: monospace; }
+        button.run { padding: 6px 14px; cursor: pointer; font-family: monospace; margin-bottom: 16px; }
+    </style>
+</head>
+<body>
+
+<h1>Web Service Health Monitor</h1>
+
+<div class="stats">
+    <span>Total checks: <b th:text="${totalChecks}">0</b></span>
+    <span>Offline events: <b th:text="${totalOffline}">0</b></span>
+</div>
+
+<button class="run" onclick="runCheck()">Run check now</button>
+
+<h2>Monitored URLs</h2>
+
+<div class="add-form">
+    <input id="newUrl" type="text" placeholder="https://example.com"/>
+    <button onclick="addUrl()">Add</button>
+</div>
+
+<table>
+    <thead>
+    <tr><th>URL</th><th>Status</th><th>HTTP</th><th>ms</th><th>Last check</th><th></th></tr>
+    </thead>
+    <tbody>
+    <tr th:each="entry : ${monitoredUrls}" th:with="r=${resultMap[entry.url]}">
+        <td th:text="${entry.url}"></td>
+        <td>
+                <span th:if="${r != null}" th:text="${r.status}"
+                      th:class="${r.status.name() == 'ONLINE' ? 'online' : 'offline'}"></span>
+            <span th:if="${r == null}">—</span>
+        </td>
+        <td th:text="${r != null ? (r.httpStatusCode > 0 ? r.httpStatusCode : '-') : '—'}"></td>
+        <td th:text="${r != null ? r.responseTimeMs + ' ms' : '—'}"></td>
+        <td th:text="${r != null ? #temporals.format(r.checkedAt, 'HH:mm:ss') : '—'}"></td>
+        <td><button class="del" th:onclick="'removeUrl(' + ${entry.id} + ')'">remove</button></td>
+    </tr>
+    <tr th:if="${#lists.isEmpty(monitoredUrls)}">
+        <td colspan="6">No URLs added yet.</td>
+    </tr>
+    </tbody>
+</table>
+
+<h2>Recent log (last 50)</h2>
+<table>
+    <thead>
+    <tr><th>Time</th><th>URL</th><th>Status</th><th>HTTP</th><th>ms</th><th>Error</th></tr>
+    </thead>
+    <tbody>
+    <tr th:each="r : ${recentResults}">
+        <td th:text="${#temporals.format(r.checkedAt, 'HH:mm:ss')}"></td>
+        <td th:text="${r.url}"></td>
+        <td><span th:text="${r.status}" th:class="${r.status.name() == 'ONLINE' ? 'online' : 'offline'}"></span></td>
+        <td th:text="${r.httpStatusCode > 0 ? r.httpStatusCode : '-'}"></td>
+        <td th:text="${r.responseTimeMs}"></td>
+        <td th:text="${r.errorMessage != null ? r.errorMessage : '-'}"></td>
+    </tr>
+    </tbody>
+</table>
+
+<script>
+    setTimeout(() => location.reload(), 15000);
+
+    function addUrl() {
+        const url = document.getElementById('newUrl').value.trim();
+        if (!url) return;
+        fetch('/api/urls/add?url=' + encodeURIComponent(url), { method: 'POST' })
+            .then(() => location.reload());
+    }
+
+    function removeUrl(id) {
+        fetch('/api/urls/' + id, { method: 'DELETE' })
+            .then(() => location.reload());
+    }
+
+    function runCheck() {
+        fetch('/api/check-now', { method: 'POST' })
+            .then(() => setTimeout(() => location.reload(), 1500));
+    }
+</script>
+
+</body>
+</html>

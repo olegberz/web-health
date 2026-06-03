@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Web Service Health Monitor</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0f1117; color: #e2e8f0; }
+
+        header {
+            background: #1a1d27;
+            padding: 18px 32px;
+            border-bottom: 1px solid #2d3748;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        header h1 { font-size: 1.4rem; color: #63b3ed; }
+        header span { font-size: 0.85rem; color: #718096; }
+
+        .container { max-width: 1200px; margin: 0 auto; padding: 24px 20px; }
+
+        /* Stats row */
+        .stats { display: flex; gap: 16px; margin-bottom: 28px; flex-wrap: wrap; }
+        .stat-card {
+            flex: 1; min-width: 160px;
+            background: #1a1d27;
+            border: 1px solid #2d3748;
+            border-radius: 10px;
+            padding: 18px 22px;
+        }
+        .stat-card .label { font-size: 0.75rem; color: #718096; text-transform: uppercase; letter-spacing: 0.05em; }
+        .stat-card .value { font-size: 2rem; font-weight: 700; margin-top: 4px; }
+        .stat-card.blue .value { color: #63b3ed; }
+        .stat-card.red  .value { color: #fc8181; }
+
+        /* Section title */
+        h2 { font-size: 1rem; color: #a0aec0; margin-bottom: 14px; text-transform: uppercase; letter-spacing: 0.08em; }
+
+        /* Status table */
+        .status-grid { display: flex; flex-direction: column; gap: 10px; margin-bottom: 36px; }
+        .status-row {
+            background: #1a1d27;
+            border: 1px solid #2d3748;
+            border-radius: 8px;
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        .badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            min-width: 72px;
+            text-align: center;
+        }
+        .badge.ONLINE  { background: #22543d; color: #68d391; border: 1px solid #276749; }
+        .badge.OFFLINE { background: #742a2a; color: #fc8181; border: 1px solid #9b2c2c; }
+        .url-text { flex: 1; font-size: 0.9rem; word-break: break-all; color: #cbd5e0; }
+        .meta { font-size: 0.78rem; color: #718096; white-space: nowrap; }
+        .meta span { margin-left: 16px; }
+
+        /* Recent results table */
+        table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+        thead tr { border-bottom: 1px solid #2d3748; }
+        thead th { text-align: left; padding: 10px 12px; color: #718096; font-weight: 600; white-space: nowrap; }
+        tbody tr { border-bottom: 1px solid #1e2233; }
+        tbody tr:hover { background: #1e2233; }
+        tbody td { padding: 9px 12px; color: #cbd5e0; word-break: break-all; }
+        .tbl-badge { font-size: 0.72rem; }
+
+        /* Buttons */
+        .btn {
+            display: inline-block;
+            padding: 8px 18px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            border: none;
+            margin-bottom: 16px;
+        }
+        .btn-primary { background: #3182ce; color: #fff; }
+        .btn-primary:hover { background: #2b6cb0; }
+
+        footer { text-align: center; padding: 30px; color: #4a5568; font-size: 0.78rem; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>🛡 Web Service Health Monitor</h1>
+    <span>Turiba University · Course Paper 3 · Oļegs Bērziņš</span>
+</header>
+
+<div class="container">
+
+    <!-- Stats -->
+    <div class="stats">
+        <div class="stat-card blue">
+            <div class="label">Monitored URLs</div>
+            <div class="value" th:text="${#lists.size(monitoredUrls)}">0</div>
+        </div>
+        <div class="stat-card blue">
+            <div class="label">Total Checks</div>
+            <div class="value" th:text="${totalChecks}">0</div>
+        </div>
+        <div class="stat-card red">
+            <div class="label">Offline Events</div>
+            <div class="value" th:text="${totalOffline}">0</div>
+        </div>
+    </div>
+
+    <!-- Manual trigger -->
+    <button class="btn btn-primary" onclick="triggerCheck()">▶ Run Check Now</button>
+
+    <!-- Current status per URL -->
+    <h2>Current Status</h2>
+    <div class="status-grid">
+        <div class="status-row" th:each="result : ${latestResults}">
+            <span class="badge" th:classappend="${result.status}" th:text="${result.status}">STATUS</span>
+            <span class="url-text" th:text="${result.url}">url</span>
+            <span class="meta">
+                <span th:if="${result.httpStatusCode > 0}" th:text="'HTTP ' + ${result.httpStatusCode}"></span>
+                <span th:text="${result.responseTimeMs} + ' ms'"></span>
+                <span th:text="${#temporals.format(result.checkedAt, 'HH:mm:ss')}"></span>
+            </span>
+        </div>
+        <div class="status-row" th:if="${#lists.isEmpty(latestResults)}">
+            <span class="meta">Waiting for first check cycle... (starts in ~5 seconds)</span>
+        </div>
+    </div>
+
+    <!-- Recent check log -->
+    <h2>Recent Check Log</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Time</th>
+                <th>URL</th>
+                <th>Status</th>
+                <th>HTTP</th>
+                <th>Response (ms)</th>
+                <th>Error</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr th:each="r : ${recentResults}">
+                <td th:text="${#temporals.format(r.checkedAt, 'yyyy-MM-dd HH:mm:ss')}"></td>
+                <td th:text="${r.url}"></td>
+                <td><span class="badge tbl-badge" th:classappend="${r.status}" th:text="${r.status}"></span></td>
+                <td th:text="${r.httpStatusCode > 0 ? r.httpStatusCode : '-'}"></td>
+                <td th:text="${r.responseTimeMs}"></td>
+                <td th:text="${r.errorMessage != null ? r.errorMessage : '-'}"></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(recentResults)}">
+                <td colspan="6" style="text-align:center; color:#4a5568; padding:20px;">
+                    No data yet — waiting for first check...
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+</div>
+
+<footer>
+    Health Monitor MVP · Spring Boot · java.net.http.HttpClient · H2 · Thymeleaf
+    · <a href="/h2-console" style="color:#63b3ed;">H2 Console</a>
+</footer>
+
+<script>
+    // Auto-refresh the page every 15 seconds to show latest data
+    setTimeout(() => location.reload(), 15000);
+
+    function triggerCheck() {
+        fetch('/api/check-now', { method: 'POST' })
+            .then(r => r.json())
+            .then(data => {
+                alert(data.message);
+                setTimeout(() => location.reload(), 1500);
+            })
+            .catch(err => alert('Error: ' + err));
+    }
+</script>
+
+</body>
+</html>
